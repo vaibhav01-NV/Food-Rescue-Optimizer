@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    name: Python Reference Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Python unit tests
+        run: python3 -m unittest discover -s python -v
+      - name: Run Python CLI smoke test
+        run: python3 python/cli.py
+
+  c11-engine:
+    name: C11 Build & Run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with strict C11 flags and run
+        run: make -C c run
+
+  js-syntax-check:
+    name: JS Module Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verify ES6 module syntax and import graph
+        run: |
+          node --input-type=module -e '
+            import { compareAlgorithms } from "./js/algorithms.js";
+            import { SCENARIOS } from "./js/scenarios.js";
+            import { validateProfileForm } from "./js/validation.js";
+            import { parseEntityCsv } from "./js/csv.js";
+            const r = compareAlgorithms(SCENARIOS.cityDemo.donors, SCENARIOS.cityDemo.ngos, SCENARIOS.cityDemo.costs);
+            if (r.greedy.cost !== 485 || r.mcmf.cost !== 335) throw new Error("Unexpected demo costs");
+            if (!validateProfileForm({ role: "donor", contactName: "A", orgName: "B", location: "C", quantity: 10 }).ok) {
+              throw new Error("Profile validation failed");
+            }
+            const csv = parseEntityCsv("name,location,supply\nTest,Zone,10\n", "donor", []);
+            if (csv.valid.length !== 1) throw new Error("CSV parse failed");
+            console.log("JS checks passed.");
+          '

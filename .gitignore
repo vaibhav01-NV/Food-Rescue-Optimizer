@@ -1,0 +1,24 @@
+# Secrets & local environment
+.env
+.env.local
+.env.*.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Compiled C binaries
+c/food_rescue
+c/*.o
+*.out
+
+# GitHub Pages staging directory
+_site/

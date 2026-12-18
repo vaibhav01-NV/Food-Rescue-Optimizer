@@ -1,0 +1,61 @@
+/* Design tokens for Food Rescue Optimizer */
+
+:root {
+  /* Palette: Botanical Civic-Tech Editorial */
+  --bg-page: #f4f7f5;
+  --bg-surface: #ffffff;
+  --bg-subtle: #edf2ef;
+  --bg-hero-tint: #e8f1ec;
+
+  --forest-950: #0c261e;
+  --forest-900: #12352a;
+  --forest-800: #194738;
+  --forest-700: #1f5c48;
+  --forest-600: #29745c;
+  --forest-300: #9dc5b6;
+  --forest-100: #dcebe4;
+
+  --sage-700: #2d6a54;
+  --sage-200: #cdded6;
+  --sage-100: #e7f0ec;
+
+  --amber-800: #7c3f0a;
+  --amber-700: #9c500d;
+  --amber-600: #c26a18;
+  --amber-200: #f1d4b3;
+  --amber-100: #fdf2e4;
+
+  --danger-700: #a12e21;
+  --danger-100: #fceae7;
+  --danger-200: #f2c3bd;
+
+  --ink-900: #14221d;
+  --ink-700: #2c4038;
+  --ink-500: #53665e;
+  --ink-400: #75877f;
+
+  --border-subtle: #d8e2dc;
+  --border-strong: #b9cbc1;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(18, 53, 42, 0.05);
+  --shadow-sm: 0 2px 8px rgba(18, 53, 42, 0.06);
+  --shadow-md: 0 10px 28px rgba(18, 53, 42, 0.09);
+
+  /* Layout */
+  --container-max: 1200px;
+  --header-height: 68px;
+
+  /* Transitions */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}

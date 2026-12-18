@@ -1,0 +1,11 @@
+# Python Reference Engine Dependencies
+#
+# The core optimization engine (optimizer.py), CLI (cli.py), and unit test
+# suite (test_optimizer.py) use ONLY the Python 3.10+ standard library.
+# Zero third-party packages are required to run or test them.
+#
+# Optional future extensions (NOT required for the current static web app):
+# If you later add a backend routing-distance proxy server, you might install:
+#   fastapi>=0.115.0
+#   uvicorn>=0.30.0
+#   httpx>=0.27.0
