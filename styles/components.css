@@ -27,6 +27,8 @@
   font-weight: 700;
   font-size: 1rem;
   letter-spacing: -0.015em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .brand:hover {
@@ -57,6 +59,7 @@
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--ink-700);
+  white-space: nowrap;
 }
 
 .nav-links a:hover {

@@ -1,5 +1,10 @@
 /**
  * Food Rescue Optimizer — Application bootstrap and event wiring.
+ *
+ * Manages:
+ *   - Primary 5-section animated scrolling landing page (#landing-view)
+ *   - Role-specific intake modal (#role-modal: Food Donor or NGO Requesting Food)
+ *   - Full interactive optimizer workspace (#app-view) with all preserved features
  */
 
 import {
@@ -16,6 +21,7 @@ import {
   downloadCsv,
   parseEntityCsv,
 } from "./csv.js";
+import { initLandingMotion } from "./motion.js";
 import {
   applyUserProfile,
   clearAllState,
@@ -51,7 +57,7 @@ import {
 const state = createInitialState();
 let editingDonorId = null;
 let editingNgoId = null;
-let pendingImport = null; // { kind: "donor" | "ngo", valid: object[], errors: string[] }
+let pendingImport = null;
 let onboardingSelectedRole = null; // "donor" | "ngo" | null
 let isEditingExistingProfile = false;
 
@@ -73,37 +79,37 @@ function clearOnboardingErrors() {
   }
 }
 
-function selectOnboardingRole(role, { scrollToForm = true } = {}) {
+function selectOnboardingRole(role) {
   onboardingSelectedRole = role === "donor" || role === "ngo" ? role : null;
   clearOnboardingErrors();
 
   const donorCard = document.getElementById("role-card-donor");
   const ngoCard = document.getElementById("role-card-ngo");
-  const formCard = document.getElementById("onboarding-form-card");
+  const form = document.getElementById("onboarding-form");
 
   donorCard?.classList.toggle("is-selected", onboardingSelectedRole === "donor");
   donorCard?.setAttribute("aria-checked", String(onboardingSelectedRole === "donor"));
   ngoCard?.classList.toggle("is-selected", onboardingSelectedRole === "ngo");
   ngoCard?.setAttribute("aria-checked", String(onboardingSelectedRole === "ngo"));
 
-  if (!onboardingSelectedRole || !formCard) {
-    if (formCard) formCard.hidden = true;
+  if (!onboardingSelectedRole || !form) {
+    if (form) form.hidden = true;
     return;
   }
 
   const isDonor = onboardingSelectedRole === "donor";
-  document.getElementById("onboarding-form-badge").textContent = isDonor
-    ? "Role: Food donor"
-    : "Role: NGO representative";
-  document.getElementById("onboarding-form-badge").className = isDonor
-    ? "badge badge-forest"
-    : "badge badge-demo";
-  document.getElementById("onboarding-form-title").textContent = isDonor
-    ? "Enter your surplus food details"
-    : "Enter your NGO meal request details";
+  const badge = document.getElementById("onboarding-form-badge");
+  badge.textContent = isDonor ? "Role: Food Donor" : "Role: NGO Requesting Food";
+  badge.className = isDonor ? "badge badge-forest" : "badge badge-demo";
+
+  document.getElementById("role-modal-heading").textContent = isEditingExistingProfile
+    ? "Edit your profile or switch role"
+    : isDonor
+      ? "Enter your surplus food details"
+      : "Enter your NGO meal request details";
   document.getElementById("onboarding-form-instructions").textContent = isDonor
-    ? "We’ll add your listing to the local optimizer and show how your meals can be matched with sample NGOs."
-    : "We’ll add your request to the local optimizer and clearly show allocated meals and any unmet demand.";
+    ? "We’ll add your listing locally and show how your available meals can be matched with sample NGOs."
+    : "We’ll add your request locally and clearly show allocated meals and any unmet demand.";
   document.getElementById("label-profile-org-name").textContent = isDonor
     ? "Donor organization or business name"
     : "NGO name";
@@ -122,34 +128,13 @@ function selectOnboardingRole(role, { scrollToForm = true } = {}) {
       ? "Open Donor Dashboard"
       : "Open NGO Dashboard";
 
-  formCard.hidden = false;
-  if (scrollToForm) {
-    formCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    document.getElementById("profile-contact-name")?.focus({ preventScroll: true });
-  }
+  form.hidden = false;
+  document.getElementById("profile-contact-name")?.focus();
 }
 
-function showOnboardingView({ editMode = false } = {}) {
+function openRoleModal({ preselectRole = null, editMode = false } = {}) {
   isEditingExistingProfile = editMode;
   clearOnboardingErrors();
-
-  const onboardingView = document.getElementById("onboarding-view");
-  const appView = document.getElementById("app-view");
-  const cancelTopBtn = document.getElementById("onboarding-cancel-top-btn");
-  const cancelBtn = document.getElementById("onboarding-cancel-btn");
-  const heading = document.getElementById("onboarding-heading");
-
-  onboardingView.hidden = false;
-  appView.hidden = true;
-
-  const canCancel = Boolean(state.userProfile);
-  if (cancelTopBtn) cancelTopBtn.hidden = !canCancel;
-  if (cancelBtn) cancelBtn.hidden = !canCancel;
-  if (heading) {
-    heading.textContent = editMode
-      ? "Edit your profile or switch role"
-      : "Choose your role to get started";
-  }
 
   const p = state.userProfile;
   if (editMode && p && !p.isDemoProfile && (p.role === "donor" || p.role === "ngo")) {
@@ -157,27 +142,35 @@ function showOnboardingView({ editMode = false } = {}) {
     document.getElementById("profile-org-name").value = p.orgName || "";
     document.getElementById("profile-location").value = p.location || "";
     document.getElementById("profile-quantity").value = p.quantity || "";
-    selectOnboardingRole(p.role, { scrollToForm: false });
-  } else if (editMode && p && p.isDemoProfile) {
-    document.getElementById("profile-contact-name").value = "";
-    document.getElementById("profile-org-name").value = "";
-    document.getElementById("profile-location").value = "";
-    document.getElementById("profile-quantity").value = "";
-    selectOnboardingRole(p.role === "ngo" ? "ngo" : "donor", { scrollToForm: false });
+    selectOnboardingRole(preselectRole || p.role);
   } else {
     document.getElementById("onboarding-form")?.reset();
-    selectOnboardingRole(null, { scrollToForm: false });
+    selectOnboardingRole(preselectRole);
   }
 
+  document.getElementById("role-modal").hidden = false;
+}
+
+function closeRoleModal() {
+  document.getElementById("role-modal").hidden = true;
+  isEditingExistingProfile = false;
+}
+
+function showLandingView() {
+  document.getElementById("landing-view").hidden = false;
+  document.getElementById("app-view").hidden = true;
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
-function showAppView() {
-  document.getElementById("onboarding-view").hidden = true;
+function showAppView(scrollTargetId = "role-focus") {
+  document.getElementById("landing-view").hidden = true;
   document.getElementById("app-view").hidden = false;
-  isEditingExistingProfile = false;
   renderAll();
-  window.scrollTo({ top: 0, behavior: "instant" });
+  if (scrollTargetId === "role-focus") {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  } else {
+    document.getElementById(scrollTargetId)?.scrollIntoView({ behavior: "smooth" });
+  }
 }
 
 function setActiveTab(tabId) {
@@ -213,20 +206,26 @@ function renderAll() {
 
 function resetDonorForm() {
   editingDonorId = null;
-  document.getElementById("donor-form").reset();
-  document.getElementById("donor-submit-btn").textContent = "Add Donor";
+  document.getElementById("donor-form")?.reset();
+  const submit = document.getElementById("donor-submit-btn");
+  if (submit) submit.textContent = "Add Donor";
   const err = document.getElementById("donor-form-error");
-  err.hidden = true;
-  err.textContent = "";
+  if (err) {
+    err.hidden = true;
+    err.textContent = "";
+  }
 }
 
 function resetNgoForm() {
   editingNgoId = null;
-  document.getElementById("ngo-form").reset();
-  document.getElementById("ngo-submit-btn").textContent = "Add NGO";
+  document.getElementById("ngo-form")?.reset();
+  const submit = document.getElementById("ngo-submit-btn");
+  if (submit) submit.textContent = "Add NGO";
   const err = document.getElementById("ngo-form-error");
-  err.hidden = true;
-  err.textContent = "";
+  if (err) {
+    err.hidden = true;
+    err.textContent = "";
+  }
 }
 
 function handleLoadScenario(scenarioId, toastMsg) {
@@ -240,26 +239,20 @@ function handleLoadScenario(scenarioId, toastMsg) {
 function openCsvModal(kind) {
   pendingImport = null;
   const modal = document.getElementById("csv-modal");
-  const title = document.getElementById("csv-modal-title");
-  const desc = document.getElementById("csv-modal-desc");
-  const sample = document.getElementById("csv-modal-sample");
-  const input = document.getElementById("csv-file-input");
-  const report = document.getElementById("csv-import-report");
-  const applyBtn = document.getElementById("csv-modal-apply-btn");
-
   const isDonor = kind === "donor";
   modal.dataset.kind = kind;
-  title.textContent = isDonor ? "Import Donors CSV" : "Import NGOs CSV";
-  desc.textContent = isDonor
+  document.getElementById("csv-modal-title").textContent = isDonor ? "Import Donors CSV" : "Import NGOs CSV";
+  document.getElementById("csv-modal-desc").textContent = isDonor
     ? "Upload a CSV with headers name, location, and supply (whole numbers > 0). Invalid or duplicate rows are skipped and reported."
     : "Upload a CSV with headers name, location, and demand (whole numbers > 0). Invalid or duplicate rows are skipped and reported.";
-  sample.textContent = isDonor
+  document.getElementById("csv-modal-sample").textContent = isDonor
     ? "name,location,supply\nCampus Dining Demo,North Sector,30\nCorner Bakery Demo,Main Street,20"
     : "name,location,demand\nCommunity Shelter Demo,West Ward,25\nEvening Kitchen Demo,Station Road,25";
-  input.value = "";
+  document.getElementById("csv-file-input").value = "";
+  const report = document.getElementById("csv-import-report");
   report.hidden = true;
   report.innerHTML = "";
-  applyBtn.disabled = true;
+  document.getElementById("csv-modal-apply-btn").disabled = true;
   modal.hidden = false;
 }
 
@@ -269,27 +262,55 @@ function closeCsvModal() {
 }
 
 function bindEvents() {
-  // Onboarding role selection cards
-  document.querySelectorAll("[data-select-role]").forEach((card) => {
-    card.addEventListener("click", () => {
-      selectOnboardingRole(card.dataset.selectRole);
+  // Landing page role CTAs
+  document.querySelectorAll(".js-open-role").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      openRoleModal({ preselectRole: btn.dataset.role, editMode: false });
     });
   });
 
-  document.getElementById("change-role-choice-btn")?.addEventListener("click", () => {
-    selectOnboardingRole(null, { scrollToForm: false });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  // Explore Demo buttons (landing & modal)
+  document.querySelectorAll(".js-explore-demo").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      enterDemoProfile(state, "demo");
+      showAppView("role-focus");
+      showToast("Opened interactive demo (sample organizations & simulated costs).");
+    });
   });
 
-  // Clear per-field errors while typing in onboarding form
-  ["contactName", "orgName", "location", "quantity"].forEach((key) => {
-    const idMap = {
-      contactName: "profile-contact-name",
-      orgName: "profile-org-name",
-      location: "profile-location",
-      quantity: "profile-quantity",
-    };
-    document.getElementById(idMap[key])?.addEventListener("input", (event) => {
+  document.getElementById("role-modal-demo-btn")?.addEventListener("click", () => {
+    closeRoleModal();
+    enterDemoProfile(state, onboardingSelectedRole || "demo");
+    showAppView("role-focus");
+    showToast("Exploring demo dataset (sample organizations & simulated costs).");
+  });
+
+  // Return to landing page
+  document.getElementById("back-to-landing-btn")?.addEventListener("click", showLandingView);
+  document.querySelectorAll(".js-go-landing").forEach((btn) => {
+    btn.addEventListener("click", showLandingView);
+  });
+
+  // Role modal controls
+  document.getElementById("role-modal-close")?.addEventListener("click", closeRoleModal);
+  document.getElementById("onboarding-cancel-btn")?.addEventListener("click", closeRoleModal);
+  document.getElementById("role-modal")?.addEventListener("click", (event) => {
+    if (event.target.id === "role-modal") closeRoleModal();
+  });
+
+  document.querySelectorAll("[data-select-role]").forEach((card) => {
+    card.addEventListener("click", () => selectOnboardingRole(card.dataset.selectRole));
+  });
+
+  // Clear onboarding field error as user types
+  const fieldIdMap = {
+    contactName: "profile-contact-name",
+    orgName: "profile-org-name",
+    location: "profile-location",
+    quantity: "profile-quantity",
+  };
+  Object.entries(fieldIdMap).forEach(([key, inputId]) => {
+    document.getElementById(inputId)?.addEventListener("input", (event) => {
       event.target.classList.remove("is-invalid");
       const errEl = document.getElementById(`err-profile-${key}`);
       if (errEl) {
@@ -299,7 +320,7 @@ function bindEvents() {
     });
   });
 
-  // Onboarding form submit
+  // Role intake / edit profile submit
   document.getElementById("onboarding-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
     clearOnboardingErrors();
@@ -318,15 +339,9 @@ function bindEvents() {
         rErr.textContent = validation.errors.role;
         rErr.hidden = false;
       }
-      const idMap = {
-        contactName: "profile-contact-name",
-        orgName: "profile-org-name",
-        location: "profile-location",
-        quantity: "profile-quantity",
-      };
       Object.entries(validation.errors).forEach(([field, msg]) => {
-        if (!idMap[field]) return;
-        const inputEl = document.getElementById(idMap[field]);
+        if (!fieldIdMap[field]) return;
+        const inputEl = document.getElementById(fieldIdMap[field]);
         const errEl = document.getElementById(`err-profile-${field}`);
         inputEl?.classList.add("is-invalid");
         if (errEl) {
@@ -338,7 +353,8 @@ function bindEvents() {
     }
 
     applyUserProfile(state, validation.value);
-    showAppView();
+    closeRoleModal();
+    showAppView("role-focus");
     showToast(
       validation.value.role === "donor"
         ? `Donor dashboard ready for ${validation.value.orgName} (simulated matching).`
@@ -346,42 +362,16 @@ function bindEvents() {
     );
   });
 
-  // Cancel / back from onboarding editor
-  document.getElementById("onboarding-cancel-btn")?.addEventListener("click", showAppView);
-  document.getElementById("onboarding-cancel-top-btn")?.addEventListener("click", showAppView);
-
-  // Demo quick-entry buttons on Role Selection Dashboard
-  document.getElementById("onboarding-skip-demo-btn")?.addEventListener("click", () => {
-    enterDemoProfile(state, "demo");
-    showAppView();
-    showToast("Exploring demo dataset (sample organizations & simulated costs).");
-  });
-  document.getElementById("demo-as-explorer-btn")?.addEventListener("click", () => {
-    enterDemoProfile(state, "demo");
-    showAppView();
-    showToast("Exploring demo dataset (sample organizations & simulated costs).");
-  });
-  document.getElementById("demo-as-donor-btn")?.addEventListener("click", () => {
-    enterDemoProfile(state, "donor");
-    showAppView();
-    showToast("Previewing Donor view with demo data (simulated costs).");
-  });
-  document.getElementById("demo-as-ngo-btn")?.addEventListener("click", () => {
-    enterDemoProfile(state, "ngo");
-    showAppView();
-    showToast("Previewing NGO view with demo data (simulated costs).");
-  });
-
   // Header & personalized card profile editor triggers
   document.getElementById("header-profile-btn")?.addEventListener("click", () => {
-    showOnboardingView({ editMode: true });
+    openRoleModal({ editMode: true });
   });
   document.getElementById("mobile-edit-profile-btn")?.addEventListener("click", () => {
-    showOnboardingView({ editMode: true });
+    openRoleModal({ editMode: true });
   });
   document.getElementById("role-focus-card")?.addEventListener("click", (event) => {
     if (event.target.closest(".js-open-profile-editor")) {
-      showOnboardingView({ editMode: true });
+      openRoleModal({ editMode: true });
     }
   });
 
@@ -407,7 +397,7 @@ function bindEvents() {
     }
   });
 
-  // Mobile menu
+  // Workspace mobile menu
   const menuBtn = document.getElementById("menu-toggle-btn");
   const mobileNav = document.getElementById("mobile-nav");
   menuBtn?.addEventListener("click", () => {
@@ -421,7 +411,7 @@ function bindEvents() {
     });
   });
 
-  // Load demo triggers
+  // Load demo triggers inside workspace
   document.getElementById("header-load-demo-btn")?.addEventListener("click", () => {
     handleLoadScenario("cityDemo", "Loaded City Demo Network (demo data, simulated costs).");
     document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
@@ -432,11 +422,6 @@ function bindEvents() {
   });
   document.getElementById("load-demo-btn")?.addEventListener("click", () => {
     handleLoadScenario("cityDemo", "Loaded City Demo Network (demo data, simulated costs).");
-  });
-  document.getElementById("hero-trap-btn")?.addEventListener("click", () => {
-    handleLoadScenario("greedyTrap", "Loaded Classic Greedy Trap (2×2 teaching example).");
-    setActiveTab("comparison");
-    document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
   });
 
   // Scenario pills + table Load buttons (delegated)
@@ -469,12 +454,12 @@ function bindEvents() {
     showToast("All data cleared.");
   });
 
-  // Tabs
+  // Workspace tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
   });
 
-  // Algorithm switch
+  // Algorithm toggle
   document.querySelectorAll("[data-algo]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.selectedAlgorithm = btn.dataset.algo === "greedy" ? "greedy" : "mcmf";
@@ -500,7 +485,6 @@ function bindEvents() {
       errEl.hidden = false;
       return;
     }
-
     if (editingDonorId) {
       const target = state.donors.find((d) => d.id === editingDonorId);
       if (target) Object.assign(target, check.value);
@@ -509,7 +493,6 @@ function bindEvents() {
       state.donors.push({ id: makeId("d"), ...check.value });
       showToast(`Added donor "${check.value.name}".`);
     }
-
     state.isDemoData = false;
     syncMatrixDimensions(state, 3);
     saveState(state);
@@ -534,7 +517,6 @@ function bindEvents() {
       errEl.hidden = false;
       return;
     }
-
     if (editingNgoId) {
       const target = state.ngos.find((n) => n.id === editingNgoId);
       if (target) Object.assign(target, check.value);
@@ -543,7 +525,6 @@ function bindEvents() {
       state.ngos.push({ id: makeId("n"), ...check.value });
       showToast(`Added NGO "${check.value.name}".`);
     }
-
     state.isDemoData = false;
     syncMatrixDimensions(state, 3);
     saveState(state);
@@ -612,8 +593,7 @@ function bindEvents() {
         state.costs = buildLegacySyntheticMatrix(state.donors.length, state.ngos.length);
       }
       saveState(state);
-      const err = document.getElementById("cost-matrix-error");
-      err.hidden = true;
+      document.getElementById("cost-matrix-error").hidden = true;
       renderAll();
       showToast(
         state.costMode === "legacy"
@@ -647,42 +627,29 @@ function bindEvents() {
 
   // CSV Exports
   document.getElementById("export-donors-btn")?.addEventListener("click", () => {
-    if (!state.donors.length) {
-      showToast("No donors to export.", "warning");
-      return;
-    }
+    if (!state.donors.length) return showToast("No donors to export.", "warning");
     downloadCsv("food_rescue_donors.csv", buildDonorsCsv(state.donors));
     showToast("Exported donors CSV.");
   });
-
   document.getElementById("export-ngos-btn")?.addEventListener("click", () => {
-    if (!state.ngos.length) {
-      showToast("No NGOs to export.", "warning");
-      return;
-    }
+    if (!state.ngos.length) return showToast("No NGOs to export.", "warning");
     downloadCsv("food_rescue_ngos.csv", buildNgosCsv(state.ngos));
     showToast("Exported NGOs CSV.");
   });
-
   document.getElementById("export-alloc-csv-btn")?.addEventListener("click", () => {
     const comparison = getCurrentComparison();
     const active = state.selectedAlgorithm === "greedy" ? comparison.greedy : comparison.mcmf;
     const rows = getAllocationRows(active, state.donors, state.ngos, state.costs);
-    if (!rows.length) {
-      showToast("No allocations available to export.", "warning");
-      return;
-    }
+    if (!rows.length) return showToast("No allocations available to export.", "warning");
     downloadCsv(
       `food_rescue_allocations_${state.selectedAlgorithm}.csv`,
       buildAllocationsCsv(rows, active.algorithm, getCostBasisLabel(state))
     );
     showToast(`Exported ${active.algorithm} allocations CSV.`);
   });
-
   document.getElementById("export-comparison-btn")?.addEventListener("click", () => {
     if (!state.donors.length || !state.ngos.length) {
-      showToast("Add donors and NGOs before exporting comparison.", "warning");
-      return;
+      return showToast("Add donors and NGOs before exporting comparison.", "warning");
     }
     downloadCsv(
       "food_rescue_comparison.csv",
@@ -690,12 +657,8 @@ function bindEvents() {
     );
     showToast("Exported comparison summary CSV.");
   });
-
   document.getElementById("export-costs-btn")?.addEventListener("click", () => {
-    if (!state.donors.length || !state.ngos.length) {
-      showToast("Cost matrix is empty.", "warning");
-      return;
-    }
+    if (!state.donors.length || !state.ngos.length) return showToast("Cost matrix is empty.", "warning");
     downloadCsv("food_rescue_cost_matrix.csv", buildCostMatrixCsv(state.donors, state.ngos, state.costs));
     showToast("Exported cost matrix CSV.");
   });
@@ -734,8 +697,6 @@ function bindEvents() {
       const parsed = parseEntityCsv(String(reader.result || ""), kind, existing);
       pendingImport = { kind, mode, ...parsed };
       const report = document.getElementById("csv-import-report");
-      const applyBtn = document.getElementById("csv-modal-apply-btn");
-
       const errorItems = parsed.errors
         .slice(0, 8)
         .map((e) => `<li>${escapeHtml(e)}</li>`)
@@ -744,7 +705,6 @@ function bindEvents() {
         parsed.errors.length > 8
           ? `<li>…and ${parsed.errors.length - 8} more issue(s).</li>`
           : "";
-
       report.innerHTML = `
         <strong>Parsed ${parsed.totalRows} row(s):</strong>
         <span class="text-forest">${parsed.valid.length} valid</span>,
@@ -752,7 +712,7 @@ function bindEvents() {
         ${errorItems ? `<ul>${errorItems}${moreNote}</ul>` : ""}
       `;
       report.hidden = false;
-      applyBtn.disabled = parsed.valid.length === 0;
+      document.getElementById("csv-modal-apply-btn").disabled = parsed.valid.length === 0;
     };
     reader.readAsText(file);
   }
@@ -760,14 +720,12 @@ function bindEvents() {
   document.getElementById("csv-file-input")?.addEventListener("change", (event) => {
     evaluateImportFile(event.target.files?.[0]);
   });
-
   document.querySelectorAll('input[name="csv-import-mode"]').forEach((radio) => {
     radio.addEventListener("change", () => {
       const file = document.getElementById("csv-file-input")?.files?.[0];
       if (file) evaluateImportFile(file);
     });
   });
-
   document.getElementById("csv-modal-apply-btn")?.addEventListener("click", () => {
     if (!pendingImport || !pendingImport.valid.length) return;
     if (pendingImport.kind === "donor") {
@@ -789,18 +747,15 @@ function bindEvents() {
     closeCsvModal();
   });
 
-  // Escape closes modal
+  // Escape closes active modal
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !document.getElementById("csv-modal").hidden) {
-      closeCsvModal();
-    }
+    if (event.key !== "Escape") return;
+    if (!document.getElementById("role-modal").hidden) closeRoleModal();
+    if (!document.getElementById("csv-modal").hidden) closeCsvModal();
   });
 }
 
 bindEvents();
-if (state.userProfile) {
-  showAppView();
-} else {
-  renderAll();
-  showOnboardingView({ editMode: false });
-}
+initLandingMotion();
+renderAll();
+showLandingView();

@@ -30,10 +30,11 @@ jobs:
 
       - name: Stage static site artifact
         run: |
-          mkdir -p _site/styles _site/js
+          mkdir -p _site/styles _site/js _site/assets
           cp index.html _site/
           cp styles/*.css _site/styles/
           cp js/*.js _site/js/
+          cp assets/* _site/assets/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
