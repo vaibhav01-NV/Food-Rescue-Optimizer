@@ -196,6 +196,18 @@ function setupScrollReveals() {
     return;
   }
 
+  // Only enable hidden-before-reveal state once IntersectionObserver is confirmed active
+  document.documentElement.classList.add("js-motion");
+
+  // Immediately reveal anything already visible inside the initial viewport
+  const vh = window.innerHeight || 800;
+  targets.forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.top < vh * 0.96 && rect.bottom > 0) {
+      el.classList.add("is-visible");
+    }
+  });
+
   const observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -205,10 +217,14 @@ function setupScrollReveals() {
         }
       });
     },
-    { threshold: 0.14, rootMargin: "0px 0px -40px 0px" }
+    { threshold: 0.1, rootMargin: "0px 0px -24px 0px" }
   );
 
-  targets.forEach((el) => observer.observe(el));
+  targets.forEach((el) => {
+    if (!el.classList.contains("is-visible")) {
+      observer.observe(el);
+    }
+  });
 }
 
 /* Future Potential Roadmap Graph */
